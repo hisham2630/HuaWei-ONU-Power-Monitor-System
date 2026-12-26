@@ -18,7 +18,7 @@ This application provides two ways to monitor ONU devices:
 ### 2. Web-Based User Interface (WebUI)
 - Modern dashboard with real-time monitoring
 - Multi-device management
-- Configurable notification system with SMS/WhatsApp alerts
+- Configurable SMS/WhatsApp and Telegram alerts
 - Threshold-based alerting for RX power, temperature, and device status
 - User authentication and management
 - Ethernet port speed monitoring for both ONU types
@@ -115,6 +115,7 @@ The CLI supports two different ONU device types with distinct UI interfaces:
 ### Notification System
 - SMS/WhatsApp alert configuration via API templates
 - Support for multiple recipient phone numbers
+- Telegram bot alerts to one or more chats, independently of SMS/WhatsApp
 - Threshold-based alerts:
   - Low RX Power notifications with configurable dBm thresholds
   - High/Low temperature alerts with configurable °C thresholds
@@ -123,6 +124,30 @@ The CLI supports two different ONU device types with distinct UI interfaces:
   - Port down notifications
 - Real-time alert processing without server restart
 - Group-aware notifications showing "GroupName - DeviceName" for better identification
+
+#### Telegram setup
+
+1. Send `/newbot` to [@BotFather](https://t.me/BotFather) and keep the [bot token](https://core.telegram.org/bots/tutorial#obtain-your-bot-token) private.
+2. Start a private conversation with your bot, or add it to a group or channel with permission to post.
+3. In the dashboard, open **Notifications → Telegram**. Enter the token and the numeric chat IDs or public channel names, such as `123456789, -1001234567890, @my_channel`. Keep any leading minus sign. Separate recipients with commas or new lines.
+4. Click **Send test** to send a test message to the listed chats without saving any changes. Check the result, turn on **Enable Telegram notifications**, then click **Save Telegram**.
+
+To find a numeric chat ID for a new bot, send it `/start` in a private chat or `/start@YourBotUsername` in a group. Read `message.chat.id` from [getUpdates](https://core.telegram.org/bots/api#getupdates). This PowerShell example prompts for the token and prints only the chat details. For bots already using a webhook or another update consumer, get the ID from that integration instead.
+
+```powershell
+$token = Read-Host 'Bot token' -AsSecureString
+try {
+    $secret = [System.Net.NetworkCredential]::new('', $token).Password
+    $updates = Invoke-RestMethod -Uri "https://api.telegram.org/bot$secret/getUpdates" -ErrorAction Stop
+    $updates.result.message.chat | Select-Object id, type, title, username -Unique
+} catch {
+    Write-Warning 'Could not read Telegram updates. Check the bot token and connection.'
+} finally {
+    Remove-Variable token, secret, updates -ErrorAction SilentlyContinue
+}
+```
+
+Telegram starts disabled. Once enabled, it follows the existing per-device alert settings and scheduled reboot failure settings. Changes take effect immediately. The server encrypts the token using the same `ENCRYPTION_KEY` as device credentials. Set a private key on a new installation and keep it stable on an existing one. Leave the token blank when editing to keep the saved token.
 
 ### User Management
 - Secure login with password hashing

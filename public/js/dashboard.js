@@ -47,7 +47,6 @@ window.addEventListener('DOMContentLoaded', async () => {
     await loadGroups();
     await loadDevices();
     await loadRebootSchedules();
-    await loadSMSConfig();
     await loadMikroTikControlConfig();
 
     // Setup filter input
@@ -2567,6 +2566,86 @@ function escapeHtml(text) {
     const div = document.createElement('div');
     div.textContent = text;
     return div.innerHTML;
+}
+
+const notificationModal = document.getElementById('apiConfigModal');
+const telegramForm = document.getElementById('telegramForm');
+const telegramFields = telegramForm.querySelector('fieldset');
+const telegramToken = document.getElementById('telegramToken');
+const telegramChatIds = document.getElementById('telegramChatIds');
+const telegramEnabled = document.getElementById('telegramEnabled');
+const telegramStatus = document.getElementById('telegramStatus');
+let telegramRequest;
+
+function setTelegramStatus(message, type = 'muted') {
+    telegramStatus.className = `mt-2 text-${type} text-break`;
+    telegramStatus.textContent = message;
+}
+
+notificationModal.addEventListener('show.bs.modal', async () => {
+    loadSMSConfig();
+    telegramFields.disabled = true;
+    setTelegramStatus('Loading Telegram settings…');
+    telegramRequest = new AbortController();
+    try {
+        const response = await fetch('/api/telegram-config', { signal: telegramRequest.signal });
+        if (!response.ok) throw new Error();
+        const config = await response.json();
+        telegramToken.placeholder = config.hasToken ? 'Token saved — leave blank to keep it' : 'Paste the token from BotFather';
+        telegramChatIds.value = config.chatIds.join(', ');
+        telegramEnabled.checked = config.enabled;
+        telegramFields.disabled = false;
+        setTelegramStatus('');
+    } catch (error) {
+        if (error.name !== 'AbortError') setTelegramStatus('Could not load Telegram settings. Reopen to retry.', 'danger');
+    }
+});
+
+notificationModal.addEventListener('hidden.bs.modal', () => {
+    telegramRequest?.abort();
+    telegramForm.reset();
+    setTelegramStatus('');
+});
+
+telegramForm.addEventListener('input', () => setTelegramStatus(''));
+telegramForm.addEventListener('submit', event => {
+    event.preventDefault();
+    submitTelegramConfig(false);
+});
+document.getElementById('telegramTest').addEventListener('click', () => submitTelegramConfig(true));
+
+async function submitTelegramConfig(testing) {
+    const body = JSON.stringify({
+        botToken: telegramToken.value.trim(),
+        chatIds: telegramChatIds.value.trim(),
+        enabled: telegramEnabled.checked
+    });
+    telegramFields.disabled = true;
+    setTelegramStatus(testing ? 'Sending test…' : 'Saving…');
+    const { signal } = telegramRequest;
+    try {
+        const response = await fetch(testing ? '/api/telegram-config/test' : '/api/telegram-config', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body,
+            signal
+        });
+        const result = await response.json();
+        if (result.error) {
+            setTelegramStatus(result.error, 'danger');
+        } else if (testing) {
+            const failures = result.failures.map(f => `${f.chatId} — ${f.reason}`);
+            const summary = `Test sent to ${result.sent} of ${result.sent + failures.length} chats.`;
+            setTelegramStatus([summary, ...failures].join(' '), failures.length ? 'danger' : 'success');
+        } else if (response.ok) {
+            bootstrap.Modal.getInstance(notificationModal).hide();
+            showToast('Telegram settings saved', 'success');
+        }
+    } catch (error) {
+        if (!signal.aborted) setTelegramStatus('Could not contact the monitor. Try again.', 'danger');
+    } finally {
+        if (!signal.aborted) telegramFields.disabled = false;
+    }
 }
 
 // Load SMS config

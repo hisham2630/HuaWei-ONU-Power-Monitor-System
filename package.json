@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node server.js",
     "monitor": "node index.js",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "node --test tests/telegram.test.js && node scripts/check-reboot-day-times.js"
   },
   "dependencies": {
     "axios": "^1.6.0",

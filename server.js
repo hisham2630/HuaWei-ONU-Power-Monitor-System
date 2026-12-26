@@ -492,6 +492,8 @@ app.post('/api/devices/monitor-all', requireAuth, async (req, res) => {
   }
 });
 
+app.use('/api/telegram-config', requireAuth, require('./lib/telegramRoutes')(db, notificationService));
+
 // API: Get SMS configuration
 app.get('/api/sms-config', requireAuth, (req, res) => {
   try {
